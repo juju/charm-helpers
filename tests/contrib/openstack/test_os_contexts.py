@@ -3003,6 +3003,7 @@ class ContextTests(unittest.TestCase):
             ('10.5.2.100', '10.5.2.1'),
             ('10.5.3.100', '10.5.3.1'),
         ]
+        self.get_relation_ip.return_value = '10.5.1.100'
         apache.external_ports = '8776'
         apache.service_namespace = 'cinder'
 
@@ -3032,6 +3033,30 @@ class ContextTests(unittest.TestCase):
         self.assertTrue(apache.configure_ca.called)
         self.assertTrue(apache.enable_modules.called)
         self.assertTrue(apache.configure_cert.called)
+
+    def test_https_context_cluster_address(self):
+        rids = {'cluster': ['cluster:1']}
+        self.relation_ids.side_effect = lambda r: rids.get(r, [])
+        self.resolve_address.return_value = '10.5.1.1'
+
+        apache, ex = self._https_context_setup()
+        self.get_relation_ip.return_value = '10.5.4.100'
+        ex['endpoints'].append(('10.5.4.100', '10.5.1.1', 8766, 8756))
+
+        self.assertEqual(ex, apache())
+        self.get_relation_ip.assert_called_with('cluster')
+        self.resolve_address.assert_called_with(
+            endpoint_type=context.INTERNAL)
+
+    def test_https_context_cluster_address_already_bound(self):
+        rids = {'cluster': ['cluster:1']}
+        self.relation_ids.side_effect = lambda r: rids.get(r, [])
+
+        apache, ex = self._https_context_setup()
+        self.get_relation_ip.return_value = '10.5.2.100'
+
+        self.assertEqual(ex, apache())
+        self.assertFalse(self.resolve_address.called)
 
     def test_https_context_vault_relation(self):
         self.relation_ids.return_value = ['certificates:2']
