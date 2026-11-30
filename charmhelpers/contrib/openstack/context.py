@@ -1341,6 +1341,14 @@ class ApacheSSLContext(OSContextGenerator):
                     self.configure_cert(cn)
 
         addresses = self.get_network_addresses()
+        # NOTE: HAProxyContext uses the 'cluster' binding address for its
+        # default backend. Listen there too, otherwise haproxy health checks
+        # and fallback traffic hit apache's default server.
+        if relation_ids('cluster'):
+            cluster_addr = get_relation_ip('cluster')
+            if cluster_addr and cluster_addr not in [a for a, _ in addresses]:
+                addresses.append(
+                    (cluster_addr, resolve_address(endpoint_type=INTERNAL)))
         for address, endpoint in addresses:
             for api_port in self.external_ports:
                 ext_port = determine_apache_port(api_port,
