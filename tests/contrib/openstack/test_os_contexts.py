@@ -2313,11 +2313,16 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(' inter 2000', result['haproxy_check_inter'])
 
     def test_apache_mpm_event_context_unset(self):
-        # No mpm-* options set: context is empty so the distro-provided
-        # mpm_event.conf is left untouched.
+        # No mpm-* options set (e.g. after a reset): distro defaults are
+        # returned so the rendered mpm_event.conf matches the packaged one.
         self.config.side_effect = fake_config({})
         ctxt = context.ApacheMPMEventContext()
-        self.assertEqual(ctxt(), {})
+        self.assertEqual(ctxt(), {
+            'mpm_server_limit': 16,
+            'mpm_threads_per_child': 25,
+            'mpm_thread_limit': 64,
+            'mpm_max_request_workers': 150,
+        })
 
     def test_apache_mpm_event_context_all_set(self):
         self.config.side_effect = fake_config({
