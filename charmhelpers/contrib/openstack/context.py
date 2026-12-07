@@ -1147,9 +1147,10 @@ class ImageServiceContext(OSContextGenerator):
 class ApacheMPMEventContext(OSContextGenerator):
     """Context for tuning the Apache mpm_event module.
 
-    Only returns data when at least one of the mpm-* config options is set, so
-    that an unconfigured deployment keeps the distro-provided mpm_event.conf
-    untouched. MPM configuration is global to the Apache server instance.
+    When none of the mpm-* config options are set, the context returns the
+    distro-packaged defaults so that resetting the options renders the
+    original mpm_event.conf values again. MPM configuration is global to the
+    Apache server instance.
 
     This context assumes the consuming charm defines the following config
     options in its config.yaml: ``mpm-max-request-workers``,
@@ -1161,6 +1162,8 @@ class ApacheMPMEventContext(OSContextGenerator):
     # Apache/Ubuntu defaults
     DEFAULT_SERVER_LIMIT = 16
     DEFAULT_THREADS_PER_CHILD = 25
+    # MaxRequestWorkers shipped in the distro-packaged mpm_event.conf
+    DEFAULT_MAX_REQUEST_WORKERS = 150
 
     def __call__(self):
         max_request_workers = config('mpm-max-request-workers')
@@ -1168,7 +1171,14 @@ class ApacheMPMEventContext(OSContextGenerator):
         threads_per_child = config('mpm-threads-per-child')
 
         if not any([max_request_workers, server_limit, threads_per_child]):
-            return {}
+            # Nothing tuned (or options were reset): render the distro
+            # defaults so any previously tuned file is overwritten.
+            return {
+                'mpm_server_limit': self.DEFAULT_SERVER_LIMIT,
+                'mpm_threads_per_child': self.DEFAULT_THREADS_PER_CHILD,
+                'mpm_thread_limit': 64,
+                'mpm_max_request_workers': self.DEFAULT_MAX_REQUEST_WORKERS,
+            }
 
         server_limit = server_limit or self.DEFAULT_SERVER_LIMIT
         threads_per_child = (
