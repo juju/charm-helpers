@@ -986,6 +986,17 @@ class HAProxyContext(OSContextGenerator):
         if config('haproxy-connect-timeout'):
             ctxt['haproxy_connect_timeout'] = config('haproxy-connect-timeout')
 
+        if config('haproxy-check-timeout'):
+            ctxt['haproxy_check_timeout'] = config('haproxy-check-timeout')
+        else:
+            ctxt['haproxy_check_timeout'] = "9000"
+
+        if config('haproxy-check-inter'):
+            ctxt['haproxy_check_inter'] = \
+                ' inter ' + str(config('haproxy-check-inter'))
+        else:
+            ctxt['haproxy_check_inter'] = ''
+
         if config('prefer-ipv6'):
             ctxt['local_host'] = 'ip6-localhost'
             ctxt['haproxy_host'] = '::'
@@ -1042,6 +1053,66 @@ class ImageServiceContext(OSContextGenerator):
         log("ImageService context is incomplete. Missing required relation "
             "data.", level=INFO)
         return {}
+
+
+class ApacheMPMEventContext(OSContextGenerator):
+    """Context for tuning the Apache mpm_event module.
+
+    When none of the mpm-* config options are set, the context returns the
+    distro-packaged defaults so that resetting the options renders the
+    original mpm_event.conf values again. MPM configuration is global to the
+    Apache server instance.
+
+    This context assumes the consuming charm defines the following config
+    options in its config.yaml: ``mpm-max-request-workers``,
+    ``mpm-server-limit`` and ``mpm-threads-per-child``. It is intended to be
+    rendered through the ``mpm_event.conf`` template shipped alongside this
+    module.
+    """
+
+    # Apache/Ubuntu defaults
+    DEFAULT_SERVER_LIMIT = 16
+    DEFAULT_THREADS_PER_CHILD = 25
+    # MaxRequestWorkers shipped in the distro-packaged mpm_event.conf
+    DEFAULT_MAX_REQUEST_WORKERS = 150
+
+    def __call__(self):
+        max_request_workers = config('mpm-max-request-workers')
+        server_limit = config('mpm-server-limit')
+        threads_per_child = config('mpm-threads-per-child')
+
+        if not any([max_request_workers, server_limit, threads_per_child]):
+            # Nothing tuned (or options were reset): render the distro
+            # defaults so any previously tuned file is overwritten.
+            return {
+                'mpm_server_limit': self.DEFAULT_SERVER_LIMIT,
+                'mpm_threads_per_child': self.DEFAULT_THREADS_PER_CHILD,
+                'mpm_thread_limit': 64,
+                'mpm_max_request_workers': self.DEFAULT_MAX_REQUEST_WORKERS,
+            }
+
+        server_limit = server_limit or self.DEFAULT_SERVER_LIMIT
+        threads_per_child = (
+            threads_per_child or self.DEFAULT_THREADS_PER_CHILD)
+        # When MaxRequestWorkers is not explicitly set, derive the maximum
+        # effective value (ServerLimit * ThreadsPerChild, i.e. 400 with the
+        # Apache defaults) to avoid the "AH00484: server reached
+        # MaxRequestWorkers setting" error (LP#2163137). Note this raises the
+        # ceiling on concurrent requests, so more memory may be used and more
+        # load pushed to the backend under peak traffic.
+        max_request_workers = (
+            max_request_workers or server_limit * threads_per_child)
+
+        # ThreadLimit caps ThreadsPerChild and can only be set at server start;
+        # keep it at least as large as ThreadsPerChild (and the default 64).
+        thread_limit = max(64, threads_per_child)
+
+        return {
+            'mpm_server_limit': server_limit,
+            'mpm_threads_per_child': threads_per_child,
+            'mpm_thread_limit': thread_limit,
+            'mpm_max_request_workers': max_request_workers,
+        }
 
 
 class ApacheSSLContext(OSContextGenerator):
