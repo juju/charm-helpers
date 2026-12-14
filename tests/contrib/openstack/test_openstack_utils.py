@@ -2,7 +2,7 @@ import io
 import os
 import unittest
 from copy import copy
-from tests.helpers import patch_open, FakeRelation
+from tests.helpers import clear_proxy_env, patch_open, FakeRelation
 
 from testtools import TestCase
 from mock import MagicMock, patch, call
@@ -165,6 +165,7 @@ class OpenStackHelpersTestCase(TestCase):
 
     def setUp(self):
         super(OpenStackHelpersTestCase, self).setUp()
+        clear_proxy_env(self)
         self.patch(fetch, 'get_apt_dpkg_env', lambda: {})
         # Make sleep() and log() into noops for testing
         for funcname in ('charmhelpers.core.decorators.log', 'charmhelpers.core.decorators.time.sleep'):

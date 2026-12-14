@@ -4,16 +4,15 @@ on:
   push:
     branches:
       - master
-      - 'stable/**'
+      - "stable/**"
   pull_request:
     branches:
       - master
-      - 'stable/**'
+      - "stable/**"
 
 jobs:
   build:
-
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-22.04
     strategy:
       matrix:
         include:
@@ -25,20 +24,34 @@ jobs:
             env: pep8,py38
 
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v2
-      with:
-        python-version: ${{ matrix.python-version }}
-    - name: Install juju
-      run: |
-        sudo snap install juju --classic
-    - name: Install packages
-      run: |
-        sudo apt -qq update
-        sudo apt install --yes libapt-pkg-dev # For python-apt wheel build
-        sudo apt install --yes bzr
-    - name: Install tox
-      run: pip install tox
-    - name: Test
-      run: tox -c tox.ini -e ${{ matrix.env }}
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libssl-dev zlib1g-dev \
+            libbz2-dev libreadline-dev libsqlite3-dev curl libncursesw5-dev \
+            xz-utils tk-dev libxml2-dev libxmlsec1-dev libffi-dev liblzma-dev
+      - name: Install Python ${{ matrix.python-version }} via pyenv
+        run: |
+          curl https://pyenv.run | bash
+          export PYENV_ROOT="$HOME/.pyenv"
+          export PATH="$PYENV_ROOT/bin:$PATH"
+          pyenv install ${{ matrix.python-version }}
+          pyenv global ${{ matrix.python-version }}
+          echo "$PYENV_ROOT/shims" >> $GITHUB_PATH
+      - name: Install juju
+        run: |
+          sudo snap install juju --classic
+      - name: Install packages
+        run: |
+          sudo apt -qq update
+          sudo apt install --yes libapt-pkg-dev # For python-apt wheel build
+          sudo apt install --yes bzr
+      - name: Install tox
+        run: |
+          pip --version
+          pip install tox
+      - name: Test
+        run: |
+          tox --version
+          tox -c tox.ini -e ${{ matrix.env }}
