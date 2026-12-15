@@ -2,12 +2,35 @@
 from contextlib import contextmanager
 from mock import patch, MagicMock
 import io
+import os
 
 import six
 if not six.PY3:
     builtin_open = '__builtin__.open'
 else:
     builtin_open = 'builtins.open'
+
+
+def clear_proxy_env(testcase):
+    """Temporarily remove proxy settings without changing other variables."""
+    proxy_vars = {'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'FTP_PROXY',
+                  'JUJU_CHARM_HTTP_PROXY', 'JUJU_CHARM_HTTPS_PROXY',
+                  'JUJU_CHARM_NO_PROXY', 'JUJU_CHARM_FTP_PROXY'}
+
+    def remove_proxies():
+        for key in list(os.environ):
+            if key.upper() in proxy_vars:
+                del os.environ[key]
+
+    original = {key: value for key, value in os.environ.items()
+                if key.upper() in proxy_vars}
+
+    def restore_proxies():
+        remove_proxies()
+        os.environ.update(original)
+
+    testcase.addCleanup(restore_proxies)
+    remove_proxies()
 
 
 @contextmanager

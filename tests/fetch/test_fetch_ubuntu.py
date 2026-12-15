@@ -3,7 +3,7 @@ import subprocess
 import io
 import os
 
-from tests.helpers import patch_open
+from tests.helpers import clear_proxy_env, patch_open
 from testtools import TestCase
 from mock import (
     patch,
@@ -90,6 +90,7 @@ class FetchTest(TestCase):
 
     def setUp(self):
         super(FetchTest, self).setUp()
+        clear_proxy_env(self)
         self.patch(fetch, 'get_apt_dpkg_env', lambda: {})
 
     @patch("charmhelpers.fetch.ubuntu.log")
@@ -266,6 +267,18 @@ class FetchTest(TestCase):
         fetch.add_source(source=source)
         check_call.assert_called_with(
             ['add-apt-repository', '--yes', source], env={})
+
+    @patch('subprocess.check_call')
+    def test_add_source_ppa_with_proxy(self, check_call):
+        source = 'ppa:test-ppa'
+        proxy = 'http://proxy.example:3128'
+        with patch.dict(os.environ, {'HTTP_PROXY': proxy,
+                                     'NO_PROXY': 'localhost'}):
+            fetch.add_source(source=source)
+        check_call.assert_called_with(
+            ['add-apt-repository', '--yes', source],
+            env={'HTTP_PROXY': proxy, 'http_proxy': proxy,
+                 'NO_PROXY': 'localhost', 'no_proxy': 'localhost'})
 
     @patch("charmhelpers.fetch.ubuntu.log")
     @patch('subprocess.check_call')

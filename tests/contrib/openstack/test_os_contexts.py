@@ -3694,16 +3694,18 @@ class ContextTests(unittest.TestCase):
         self.assertEquals(context.DataPortContext()(),
                           {'eth1010': 'phybr1'})
 
+    @patch.object(context.glob, 'glob', return_value=[])
     @patch.object(context.NeutronAPIContext, '__call__', lambda *args:
                   {'network_device_mtu': 5000})
     @patch.object(context, 'get_nic_hwaddr', lambda inst, port: port)
     @patch.object(context.NeutronPortContext, 'resolve_ports',
                   lambda inst, ports: ports)
-    def test_phy_nic_mtu_context(self):
+    def test_phy_nic_mtu_context(self, mock_glob):
         self.config.side_effect = fake_config({'data-port':
                                                'phybr1:eth0'})
         ctxt = context.PhyNICMTUContext()()
         self.assertEqual(ctxt, {'devs': 'eth0', 'mtu': 5000})
+        mock_glob.assert_called_once_with('/sys/class/net/eth0/lower_*')
 
     @patch.object(context.glob, 'glob')
     @patch.object(context.NeutronAPIContext, '__call__', lambda *args:
