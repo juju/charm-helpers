@@ -1,0 +1,52 @@
+name: charm-helpers Bionic CI
+
+on:
+  push:
+    branches:
+      - master
+      - "stable/**"
+  pull_request:
+    branches:
+      - master
+      - "stable/**"
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create Bionic container
+        run: |
+          docker run --detach \
+            --name bionic-runner \
+            --volume ${{ github.workspace }}:/workspace \
+            --workdir /workspace \
+            ubuntu:bionic \
+            sleep infinity
+      - name: Install dependencies
+        run: |
+          docker exec bionic-runner bash -c 'set -e
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+              build-essential \
+              bzr \
+              ca-certificates \
+              git \
+              iproute2 \
+              libapt-pkg-dev \
+              locales \
+              python3-dev \
+              python3-pip \
+              zip
+            locale-gen en_US.UTF-8
+          '
+      - name: Verify native Python
+        run: docker exec bionic-runner python3 --version
+      - name: Install tox
+        run: docker exec bionic-runner python3 -m pip install 'tox<4'
+      - name: Test
+        run: docker exec --env LANG=en_US.UTF-8 --env LC_ALL=en_US.UTF-8 bionic-runner python3 -m tox -c tox.ini -e pep8,py36
+      - name: Stop and remove container
+        if: always()
+        run: docker rm -f bionic-runner
