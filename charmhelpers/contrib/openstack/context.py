@@ -1929,6 +1929,7 @@ class WSGIWorkerConfigContext(WorkerConfigContext):
         }
         if config('haproxy-enable-proxy-protocol'):
             ctxt['haproxy_enable_proxy_protocol'] = True
+            ctxt['wsgi_use_forwarded_for'] = https()
         return ctxt
 
 

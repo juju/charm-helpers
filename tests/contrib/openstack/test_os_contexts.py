@@ -1,5 +1,6 @@
 import collections
 import copy
+import jinja2
 import json
 import mock
 import unittest
@@ -3987,6 +3988,7 @@ class ContextTests(unittest.TestCase):
     def test_wsgi_worker_config_context_proxy_protocol(self,
                                                        _calculate_workers):
         # Test WSGI worker config context with proxy protocol enabled
+        self.https.return_value = False
         self.config.side_effect = fake_config({
             'worker-multiplier': 2,
             'non-defined-wsgi-socket-rotation': True,
@@ -4009,9 +4011,35 @@ class ContextTests(unittest.TestCase):
             "public_processes": 6,
             "threads": 1,
             "wsgi_socket_rotation": True,
-            "haproxy_enable_proxy_protocol": True
+            "haproxy_enable_proxy_protocol": True,
+            "wsgi_use_forwarded_for": False,
         }
         self.assertEqual(expect, ctxt())
+
+    @patch.object(context, '_calculate_workers', return_value=1)
+    def test_wsgi_forwarded_for(self, _calculate_workers):
+        loader = jinja2.PackageLoader('charmhelpers.contrib.openstack')
+        template = jinja2.Environment(loader=loader).get_template(
+            'wsgi-openstack-api.conf')
+        worker = context.WSGIWorkerConfigContext(name='api')
+        for proxy, tls in ((True, True), (True, False),
+                           (False, True), (False, False)):
+            self.config.side_effect = fake_config({
+                'haproxy-enable-proxy-protocol': proxy})
+            self.https.return_value = tls
+            expected = []
+            if proxy:
+                expected.extend(['RemoteIPProxyProtocol On',
+                                 'RemoteIPProxyProtocolExceptions 127.0.0.1 ::1'])
+            if proxy and tls:
+                expected.extend(['RemoteIPHeader X-Forwarded-For',
+                                 'RemoteIPInternalProxy 127.0.0.1 ::1'])
+            for port in ('port', 'admin_port', 'public_port'):
+                with self.subTest(proxy=proxy, tls=tls, port=port):
+                    rendered = template.render(worker(), **{port: 5000})
+                    directives = [line.strip() for line in rendered.splitlines()
+                                  if line.strip().startswith('RemoteIP')]
+                    self.assertEqual(expected, directives)
 
     def test_zeromq_context_unrelated(self):
         self.is_relation_made.return_value = False
